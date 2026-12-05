@@ -12,6 +12,7 @@ import org.sonar.java.annotations.VisibleForTesting;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -30,7 +31,7 @@ public class CustomRulesDefinition implements RulesDefinition {
                 .setName("Piotr Custom Repository");
 
         List<Class> checks = RulesList.getChecks();
-        new RulesDefinitionAnnotationLoader().load(repository, (Class[]) checks.toArray());
+        new RulesDefinitionAnnotationLoader().load(repository, checks.toArray(new Class[0]));
 
         for (Class ruleClass : checks) {
             newRule(ruleClass, repository);
@@ -102,7 +103,11 @@ public class CustomRulesDefinition implements RulesDefinition {
     }
 
     private static String readResource(URL resource) {
-        return resource.toString();
+        try (InputStream in = resource.openStream()) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read rule resource " + resource, e);
+        }
     }
 
     private static class RuleMetatada {

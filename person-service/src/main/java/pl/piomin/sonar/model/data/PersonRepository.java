@@ -1,6 +1,5 @@
 package pl.piomin.sonar.model.data;
 
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -40,16 +39,19 @@ public class PersonRepository {
     }
 
     public Person add(Person person) {
-        if (person.getId() != null)
+        if (person.getId() != null) {
             throw new IllegalArgumentException("Id should not be set");
-        person.setId(persons.size() + 1);
+        }
+        // size()+1 re-used ids after a delete; use the next free id instead
+        person.setId(persons.stream().mapToInt(Person::getId).max().orElse(0) + 1);
         persons.add(person);
         return person;
     }
 
     public Person update(Person person) {
-        if (person.getId() == null)
+        if (person.getId() == null) {
             throw new IllegalArgumentException("Id should be set");
+        }
         persons.remove(person);
         persons.add(person);
         return person;
