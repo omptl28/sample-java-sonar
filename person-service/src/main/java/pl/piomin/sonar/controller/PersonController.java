@@ -1,10 +1,11 @@
 package pl.piomin.sonar.controller;
 
-import java.util.Collections;
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.ZoneId;
 import java.util.Set;
 import java.util.logging.Logger;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import pl.piomin.sonar.exception.AuthenticationException;
@@ -12,15 +13,14 @@ import pl.piomin.sonar.exception.EntityNotFoundException;
 import pl.piomin.sonar.model.Person;
 import pl.piomin.sonar.model.PersonCategory;
 import pl.piomin.sonar.model.data.PersonRepository;
-import pl.piomin.sonar.model.data.UserRepository;
 import pl.piomin.sonar.service.AuthorizationService;
 
-@RestController
 /**
  * Main controller
  * @author minkowp
  *
  */
+@RestController
 public class PersonController {
 
     private static final Logger LOGGER = Logger.getLogger(PersonController.class.getName());
@@ -29,27 +29,27 @@ public class PersonController {
     private static final int THRESHOLD_TEENAGER = 18;
     private static final int THRESHOLD_GROWN = 60;
 
-    @Autowired
-    AuthorizationService authService;
-    @Autowired
-    PersonRepository repository;
-    @Autowired
-    UserRepository userRepository;
+    private final AuthorizationService authService;
+    private final PersonRepository repository;
 
-    @GetMapping
+    public PersonController(AuthorizationService authService, PersonRepository repository) {
+        this.authService = authService;
+        this.repository = repository;
+    }
+
     /**
      * Returning all persons
      * @param auth
      * @return
      * @throws AuthenticationException
      */
+    @GetMapping
     public Set<Person> findAll(@RequestHeader("Authorization") String auth) throws AuthenticationException {
         LOGGER.info("Person.findAll");
         authService.authorize(auth);
         return repository.findAll();
     }
 
-    @GetMapping("/person/lastName/{lastName}")
     /**
      * Returning all persons with lastName
      * @param lastName
@@ -57,6 +57,7 @@ public class PersonController {
      * @return
      * @throws AuthenticationException
      */
+    @GetMapping("/person/lastName/{lastName}")
     public Set<Person> findByLastName(@PathVariable String lastName,
                                       @RequestHeader("Authorization") String auth) throws AuthenticationException {
         LOGGER.info(() -> "Person.findByLastName: " + lastName);
@@ -64,7 +65,6 @@ public class PersonController {
         return repository.findByLastName(lastName);
     }
 
-    @GetMapping("/person/name/{lastName}/{firstName}")
     /**
      * Returning all persons with lastName and firstName
      * @param lastName
@@ -73,6 +73,7 @@ public class PersonController {
      * @return
      * @throws AuthenticationException
      */
+    @GetMapping("/person/name/{lastName}/{firstName}")
     public Set<Person> findByName(@PathVariable String lastName,
                                   @PathVariable String firstName,
                                   @RequestHeader("Authorization") String auth)
@@ -82,7 +83,6 @@ public class PersonController {
         return repository.findByName(lastName, firstName);
     }
 
-    @GetMapping("/person/{id}")
     /**
      * Returning person with id
      * @param id
@@ -91,37 +91,44 @@ public class PersonController {
      * @throws AuthenticationException
      * @throws EntityNotFoundException
      */
+    @GetMapping("/person/{id}")
     public Person findById(@PathVariable Integer id, @RequestHeader("Authorization") String auth)
             throws AuthenticationException, EntityNotFoundException {
         LOGGER.info(() -> "Person.findById: " + id);
         authService.authorize(auth);
         Person p = repository.findById(id);
-        if (p != null) {
-            final int years = (int) (System.currentTimeMillis() - p.getBirthDate().getTime())
-                    / (1000 * 60 * 60 * 24 * 365);
-            if (years < THRESHOLD_KID)
-                p.setCategory(PersonCategory.KID);
-            else if (years < THRESHOLD_TEENAGER)
-                p.setCategory(PersonCategory.TEENAGER);
-            else if (years < THRESHOLD_GROWN)
-                p.setCategory(PersonCategory.GROWN);
-            else
-                p.setCategory(PersonCategory.PENSIONARY);
-            return p;
-        } else {
-            throw new EntityNotFoundException("Person " + id + "nof found");
+        if (p == null) {
+            throw new EntityNotFoundException("Person " + id + " not found");
         }
+        p.setCategory(categoryFor(p));
+        return p;
     }
 
-    @PostMapping("/person")
+    /**
+     * Calculates the age category. Uses java.time instead of millisecond arithmetic,
+     * which overflowed the int range in the original implementation.
+     */
+    static PersonCategory categoryFor(Person p) {
+        LocalDate birth = p.getBirthDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        int years = Period.between(birth, LocalDate.now()).getYears();
+        if (years < THRESHOLD_KID) {
+            return PersonCategory.KID;
+        } else if (years < THRESHOLD_TEENAGER) {
+            return PersonCategory.TEENAGER;
+        } else if (years < THRESHOLD_GROWN) {
+            return PersonCategory.GROWN;
+        }
+        return PersonCategory.PENSIONARY;
+    }
+
     /**
      * Adding new person
      * @param person
      * @param auth
      * @return
-     * @throws InvalidEntityException
      * @throws AuthenticationException
      */
+    @PostMapping("/person")
     public Person add(@RequestBody Person person, @RequestHeader("Authorization") String auth)
             throws AuthenticationException {
         LOGGER.info(() -> "Person.add: " + person);
@@ -129,15 +136,14 @@ public class PersonController {
         return repository.add(person);
     }
 
-    @PutMapping("/person")
     /**
      * Updating existing person
      * @param person
      * @param auth
      * @return
-     * @throws InvalidEntityException
      * @throws AuthenticationException
      */
+    @PutMapping("/person")
     public Person update(@RequestBody Person person, @RequestHeader("Authorization") String auth)
             throws AuthenticationException {
         LOGGER.info(() -> "Person.update: " + person);
@@ -145,13 +151,13 @@ public class PersonController {
         return repository.update(person);
     }
 
-    @DeleteMapping("/person")
     /**
      * Removing a person from a repository
      * @param person
      * @param auth
      * @throws AuthenticationException
      */
+    @DeleteMapping("/person")
     public void remove(@RequestBody Person person, @RequestHeader("Authorization") String auth) throws AuthenticationException {
         LOGGER.info(() -> "Person.remove: " + person);
         authService.authorize(auth);
