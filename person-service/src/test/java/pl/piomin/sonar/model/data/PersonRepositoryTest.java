@@ -18,7 +18,9 @@ public class PersonRepositoryTest {
 
     @Test
     public void addOkTest() {
-        repository.add(new Person(null, "X", "X", new Date(), Gender.MALE));
+        Person added = repository.add(new Person(null, "X", "X", new Date(), Gender.MALE));
+        assertNotNull(added.getId());
+        assertEquals(added, repository.findById(added.getId()));
     }
 
     @Test
@@ -28,7 +30,7 @@ public class PersonRepositoryTest {
     }
 
     @Test
-    public void updateOkTest() {
+    public void addWithIdFailedTest() {
         assertThrows(IllegalArgumentException.class, () ->
                 repository.add(new Person(7, "X", "X", new Date(), Gender.MALE)));
     }
